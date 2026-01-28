@@ -18,7 +18,7 @@ Search for "Pixelization" in ComfyUI Manager and install.
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone https://github.com/filipemeneses/ComfyUI-Pixelization
+git clone https://github.com/DarioFT/ComfyUI-Pixelization
 cd ComfyUI-Pixelization
 pip install -r requirements.txt
 ```
