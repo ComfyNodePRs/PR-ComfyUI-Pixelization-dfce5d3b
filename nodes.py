@@ -1,23 +1,60 @@
 from __future__ import annotations
 
-import asyncio
 import colorsys
 import os
 import sys
 from dataclasses import dataclass
 
 import comfy.utils
+import folder_paths
 import numpy as np
 import torch
 from PIL import Image
 from torchvision import transforms
 
-# The submodule imports relative modules, so we need to ensure the Pixelization directory is in the path.
-if "Pixelization" not in sys.modules:
-    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/Pixelization")
-from .Pixelization.models import c2pGen
-from .Pixelization.models.networks import define_G
-from .Pixelization.test_pro import MLP_code
+# Import from local module (inlined from original Pixelization repo)
+from .pixelization_models import define_G, MLP_code
+
+# HuggingFace model repository
+HUGGINGFACE_REPO = "ashleykleynhans/pixelization"
+
+# Model filenames
+MODEL_FILES = {
+    "pixelart_vgg19": "pixelart_vgg19.pth",
+    "160_net_G_A": "160_net_G_A.pth",
+    "alias_net": "alias_net.pth",
+}
+
+# Register the Pixelization models folder with ComfyUI
+MODELS_DIR = os.path.join(folder_paths.models_dir, "Pixelization")
+os.makedirs(MODELS_DIR, exist_ok=True)
+
+
+def get_model_path(model_key: str) -> str:
+    """Get the path for a model file, downloading if necessary."""
+    filename = MODEL_FILES[model_key]
+    model_path = os.path.join(MODELS_DIR, filename)
+
+    if not os.path.exists(model_path):
+        print(f"[Pixelization] Downloading {filename} from HuggingFace...")
+        try:
+            from huggingface_hub import hf_hub_download
+            hf_hub_download(
+                repo_id=HUGGINGFACE_REPO,
+                filename=filename,
+                local_dir=MODELS_DIR,
+                local_dir_use_symlinks=False,
+            )
+            print(f"[Pixelization] Downloaded {filename}")
+        except Exception as e:
+            raise RuntimeError(
+                f"Failed to download {filename} from HuggingFace. "
+                f"Please install huggingface_hub: pip install huggingface_hub\n"
+                f"Or manually download from https://huggingface.co/{HUGGINGFACE_REPO}\n"
+                f"Error: {e}"
+            )
+
+    return model_path
 
 
 def has_mps() -> bool:
@@ -44,14 +81,9 @@ def get_optimal_device():
     return torch.device(get_optimal_device_name())
 
 
-basedir = os.path.dirname(os.path.realpath(__file__))
-path_checkpoints = os.path.join(basedir, "checkpoints")
-path_pixelart_vgg19 = os.path.join(path_checkpoints, "pixelart_vgg19.pth")
-path_160_net_G_A = os.path.join(path_checkpoints, "160_net_G_A.pth")
-path_alias_net = os.path.join(path_checkpoints, "alias_net.pth")
-
-
 class TorchHijackForC2pGen:
+    """Hijacks torch.load calls from c2pGen to redirect model paths."""
+
     def __getattr__(self, item):
         if item == "load":
             return self.load
@@ -62,13 +94,16 @@ class TorchHijackForC2pGen:
         raise AttributeError(f"'{type(self).__name__}' object has no attribute '{item}'")
 
     def load(self, filename, *args, **kwargs):
+        # Redirect the hardcoded VGG path to our model path
         if filename == "./pixelart_vgg19.pth":
-            filename = path_pixelart_vgg19
+            filename = get_model_path("pixelart_vgg19")
 
         kwargs.setdefault("map_location", get_optimal_device())
         return torch.load(filename, *args, **kwargs)
 
 
+# Patch the torch reference in c2pGen module
+from .pixelization_models import c2pGen
 c2pGen.torch = TorchHijackForC2pGen()
 
 
@@ -76,32 +111,10 @@ class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
 
-        os.makedirs(path_checkpoints, exist_ok=True)
-
-        models_missing = False
-
-        if not os.path.exists(path_pixelart_vgg19):
-            print(
-                f"Missing {path_pixelart_vgg19} - download it from https://drive.google.com/uc?id=1VRYKQOsNlE1w1LXje3yTRU5THN2MGdMM"
-            )
-            models_missing = True
-
-        if not os.path.exists(path_160_net_G_A):
-            print(
-                f"Missing {path_160_net_G_A} - download it from https://drive.google.com/uc?id=1i_8xL3stbLWNF4kdQJ50ZhnRFhSDh3Az"
-            )
-            models_missing = True
-
-        if not os.path.exists(path_alias_net):
-            print(
-                f"Missing {path_alias_net} - download it from https://drive.google.com/uc?id=17f2rKnZOpnO9ATwRXgqLz5u5AZsyDvq_"
-            )
-            models_missing = True
-
-        if models_missing:
-            error_message = "Missing checkpoints for pixelization - see console for download links."
-            print(error_message)
-            raise RuntimeError(error_message)
+        # Ensure all models are downloaded
+        path_pixelart_vgg19 = get_model_path("pixelart_vgg19")
+        path_160_net_G_A = get_model_path("160_net_G_A")
+        path_alias_net = get_model_path("alias_net")
 
         with torch.no_grad():
             gpu_ids = [0] if torch.cuda.is_available() else []
@@ -189,8 +202,6 @@ def color_image(img, original_img, options: PixelizationOptions):
 
     colored_img = Image.new("RGB", img.size)
 
-    print(img.width, img.height)
-
     for x in range(img.width):
         for y in range(img.height):
             pixel = original_img.getpixel((x, y))
@@ -249,8 +260,6 @@ class Pixelization:
 
     FUNCTION = "pixelize"
 
-    # This folds the node into the same category as comfyui-post-processing-nodes.
-    # Seems like the best place for it, pixelization is also post-processing.
     CATEGORY = "postprocessing/Effects"
 
     DESCRIPTION = "\n".join(

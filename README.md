@@ -1,39 +1,74 @@
+# ComfyUI Pixelization
 
-# ComfyUI_pixelization
+A ComfyUI node that converts images to pixel art using the neural network from the SIGGRAPH Asia paper ["Make Your Own Sprites: Aliasing-Aware and Cell-Controllable Pixelization"](https://github.com/WuZongWei6/Pixelization).
 
-ComfyUI node that pixelizes images
+## Examples
 
-# Workflow preview
+| Original | Pixelized |
+|----------|-----------|
+| ![](preview-original.png) | ![](preview.png) |
 
-![](preview.png)
+## Installation
 
-## Original
+### ComfyUI Manager (Recommended)
 
-![](preview-original.png)
+Search for "Pixelization" in ComfyUI Manager and install.
 
+### Manual Installation
 
-# Installation
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/filipemeneses/ComfyUI-Pixelization
+cd ComfyUI-Pixelization
+pip install -r requirements.txt
+```
 
-1. Clone repository to `ComfyUI/custom_nodes/ComfyUI_pixelization`
-2. Go to folder
-3. Run `python ./install.py`
-4. Download checkpoints to `ComfyUI/custom_nodes/ComfyUI_pixelization/checkpoints`
-5. Use node `Pixelization > Pixelization` to generate pixelated image
+Restart ComfyUI after installation.
 
-## Models
+### Models
 
-Download all three models from the table and place them into the `checkpoints` directory inside the extension at `ComfyUI/custom_nodes/ComfyUI_pixelization/checkpoints`.
+Models are **downloaded automatically** on first use from [HuggingFace](https://huggingface.co/ashleykleynhans/pixelization) to:
+```
+ComfyUI/models/Pixelization/
+├── pixelart_vgg19.pth   (558 MB)
+├── 160_net_G_A.pth      (151 MB)
+└── alias_net.pth        (35 MB)
+```
 
-| url                                                                                | filename           |
-| ---------------------------------------------------------------------------------- | ------------------ |
-| https://drive.google.com/file/d/1VRYKQOsNlE1w1LXje3yTRU5THN2MGdMM/view?usp=sharing | pixelart_vgg19.pth |
-| https://drive.google.com/file/d/17f2rKnZOpnO9ATwRXgqLz5u5AZsyDvq_/view?usp=sharing | alias_net.pth      |
-| https://drive.google.com/file/d/1i_8xL3stbLWNF4kdQJ50ZhnRFhSDh3Az/view?usp=sharing | 160_net_G_A.pth    |
+## Usage
 
-Alternatively, you can download the models from the [CivitAI mirror](https://civitai.com/models/1674670/make-your-own-sprites-models).
+Find the node at: **postprocessing/Effects > Pixelization**
 
-# Credits
+### Parameters
 
-* AUTOMATIC1111 extension: https://github.com/AUTOMATIC1111/stable-diffusion-webui-pixelization
-* Original repo: https://github.com/WuZongWei6/Pixelization
-* Code I used for reference: https://github.com/arenatemp/pixelization_inference
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `pixel_size` | 4 | Size of pixels in output (1-32). Higher = larger pixels |
+| `upscale_after` | true | Upscale output to match input resolution using nearest-neighbor |
+| `copy_hue` | false | Preserve original image hue (color tone) |
+| `copy_sat` | false | Preserve original image saturation (color intensity) |
+| `copy_val` | false | Preserve original image value (brightness) |
+| `restore_dark` | 15 | Blend dark areas with original (0-100%) |
+| `restore_bright` | 1 | Blend bright areas with original (0-100%) |
+
+### Tips
+
+- **Best results**: Use with regular photos or digital artwork, not existing pixel art
+- **Color preservation**: Enable `copy_hue` and `copy_sat` to keep original colors while applying pixel art style
+- **Larger pixels**: Increase `pixel_size` for a more retro look
+- **Input size**: Works best with images 256px+ in size
+
+### Limitations
+
+- Not designed for enhancing existing pixel art (may introduce artifacts)
+- Very small images may lack detail for good pixelization
+
+## Credits
+
+- **Original Paper**: [Make Your Own Sprites](https://github.com/WuZongWei6/Pixelization) (SIGGRAPH Asia)
+- **Reference Implementation**: https://github.com/arenatemp/pixelization_inference
+- **Model Hosting**: https://huggingface.co/ashleykleynhans/pixelization
+
+## License
+
+This node wrapper is provided as-is. The underlying model is released under a non-commercial research license by the original authors.
